@@ -1,0 +1,58 @@
+{
+  "as_of": "2026-11-30",
+  "method": "weighted",
+  "positions": [
+    {
+      "broker": "长桥",
+      "market": "美国",
+      "category": "证券",
+      "code": "AAPL",
+      "name": "苹果",
+      "currency": "USD",
+      "side": "long",
+      "quantity": 100,
+      "cost_basis": 150.0,
+      "current_price": 200.0,
+      "planned_buy_quantity": 50,
+      "planned_buy_price": 200.0
+    },
+    {
+      "broker": "长桥",
+      "market": "美国",
+      "category": "证券",
+      "code": "MSFT",
+      "name": "微软",
+      "currency": "USD",
+      "side": "long",
+      "quantity": 50,
+      "cost_basis": 400.0,
+      "current_price": 350.0
+    },
+    {
+      "broker": "富途",
+      "market": "香港",
+      "category": "证券",
+      "code": "00700.HK",
+      "name": "腾讯控股",
+      "currency": "HKD",
+      "side": "long",
+      "quantity": 200,
+      "cost_basis": 400.0,
+      "current_price": 500.0
+    },
+    {
+      "broker": "富途",
+      "market": "美国",
+      "category": "期权",
+      "code": "AAPL",
+      "option_id": "260116 200 Call",
+      "name": "AAPL 260116 200 Call",
+      "currency": "USD",
+      "side": "long",
+      "quantity": 5,
+      "multiplier": 100,
+      "cost_basis": 5.0,
+      "current_price": 8.0
+    }
+  ]
+}
