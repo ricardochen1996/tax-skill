@@ -12,11 +12,9 @@ description: 中国居民个人境外证券所得个税计算、申报与年末�
 
 ## 快速开始
 
-以下命令均在 skill 目录下执行：
+以下命令均在 skill 目录下执行（安装后通常是 `~/.claude/skills/overseas-securities-tax`）：
 
 ```bash
-cd .claude/skills/overseas-securities-tax
-
 # 1) 自检（不依赖任何个人数据）
 python3 scripts/selftest.py
 
