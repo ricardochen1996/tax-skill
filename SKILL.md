@@ -62,6 +62,7 @@ python3 scripts/build_workbook.py --summary work/summary_2025.json \
 2. **券商文件**
    - 长桥：每月 `statement-monthly-YYYYMM-*.pdf`；优先使用 `_decrypted.pdf`，同月不要重复解析。
    - 富途：`YYYY_年度账单_*.xlsx`；可选 `YYYY_利息股息及其他收入汇总_*.xlsx` 做对账。
+   - 或者（推荐，若已安装官方 CLI）：用 `scripts/pull_futu.py` / `scripts/pull_longbridge.py` 拉取 JSON/CSV 快照，再用 `scripts/parse_cli.py` 转成同一套标准交易 JSON——免去 PDF 解密与手工映射，见「CLI 直连流程」。
 3. **年末汇率**：当年 12 月 31 日中国人民银行人民币汇率中间价。
    - 2024 示例：USD 7.1884，HKD 0.92604
    - 2025 示例：USD 7.0288，HKD 0.90322
@@ -162,6 +163,30 @@ FIFO 结果按剩余 lot 逐笔结转；加权平均结果按平均成本一笔�
 - [ ] 汇率来源与日期正确（12 月 31 日中间价）。
 - [ ] 申报表 B 表 + 境外所得抵免明细表口径与本表一致。
 
+
+
+## CLI 直连流程（可选，推荐）
+
+已安装富途 `futu` / 长桥 `longbridge` 官方 CLI 时，可以跳过 PDF / xlsx 解析，直接拉数：
+
+```bash
+python3 scripts/pull_futu.py       --out data/2026-12-22/futu
+python3 scripts/pull_longbridge.py --out data/2026-12-22/longbridge
+python3 scripts/parse_cli.py --snapshot data/2026-12-22 --year 2026 --out work/2026
+python3 scripts/compute.py --transactions work/2026/transactions_2026.json \
+  --openings work/2026/openings_2026.json --year 2026 --method fifo \
+  --rates USD=6.7060,HKD=0.85631 --out work/2026/summary_fifo_2026.json
+python3 scripts/make_openings.py --result work/2025/summary_fifo_2025.json --out work/2026/openings_2026.json  # 逐 lot 结转
+python3 scripts/build_positions.py --summary work/2026/summary_fifo_2026.json \
+  --snapshot data/2026-12-22 --method fifo --out work/2026/positions_2026-12-22.json
+python3 scripts/plan.py --summary work/2026/summary_fifo_2026.json --positions work/2026/positions_2026-12-22.json \
+  --as-of 2026-12-22 --method fifo --rates USD=6.7060,HKD=0.85631 --out work/2026/tax_plan.json --report work/2026/tax_plan.md
+```
+
+- 富途 CLI：`deal history` ≤ ~90 天/次、`page-size` ≤ 50、`cash-logs` ≤ ~1 年/次（HTTP 439 限流，脚本已重试）；长桥 JSON 月结单从 2024-08 起，更早月份用 `executions` + 现金流费用重建。
+- 期权行权/到期、IPO 中签、Stock Card Reward、卖空、货币基金（默认排除）的映射规则见 `references/data-schema.md` §9。
+- `parse_cli.py` 的 `openings_<year>.json` 是“上一年 12 月结单汇总成本”版本；逐 lot FIFO 请用上一年的 `make_openings.py` 结果覆盖。
+- 可拿 `YYYY_年度账单_*.xlsx`（富途）与快照交叉核对；年度账单的成交时间是香港时间，`parse_cli.py` 用美东交易日（盘后成交日期可能差一天，不影响年度合计）。
 
 ## 年末税务筹划（年度未结束）
 
@@ -305,5 +330,8 @@ python3 scripts/plan.py \
 - `references/changelog.md` — 相对原始脚本的口径修正
 - `references/tax-planning.md` — 年末持有/买入/卖出筹划的公式、阈值与示例
 - `scripts/plan.py` — 年末筹划：YTD summary + 当前持仓 → 持有/卖出/加仓建议
+- `scripts/pull_futu.py` / `scripts/pull_longbridge.py` — 官方 CLI 快照拉取（可选）
+- `scripts/parse_cli.py` — CLI 快照 → 标准交易 JSON + 期初结转（可选）
+- `scripts/build_positions.py` — summary + 快照报价 → `plan.py` 持仓 JSON（可选）
 - `assets/positions.example.json` — 当前持仓输入模板
 - `scripts/selftest.py` — 合成数据自检

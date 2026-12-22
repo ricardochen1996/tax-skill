@@ -282,3 +282,44 @@
 
 持仓字段：`broker/market/category/code/quantity/cost_basis/current_price/currency/side/multiplier/option_id/lots`。
 详见 `references/tax-planning.md`。
+
+## 9. CLI 快照 → 标准交易（parse_cli.py）
+
+若使用官方 CLI 拉数（`scripts/pull_futu.py` / `scripts/pull_longbridge.py`），快照目录结构：
+
+```
+data/<YYYY-MM-DD>/
+├── futu/
+│   ├── accounts.json
+│   └── <account_id>/{funds_USD.json, funds_HKD.json, positions.json, deals_<MARKET>.json,
+│                     orders_<MARKET>.json, order_fees.json, cash_logs.json, trading_days_*.json}
+└── longbridge/
+    ├── assets.json, positions.json, portfolio.json, quotes.json, profit_analysis.json
+    ├── executions.json, orders.json, cash_flow.json, deposits.json, withdrawals.json
+    ├── fund_positions.json, fund_positions/<ISIN>.json
+    ├── statements/monthly/<YYYYMM>/*.csv, statements/daily/<YYYYMMDD>/*.csv
+    └── calendar/*.json
+```
+
+`scripts/parse_cli.py --snapshot data/<date> --year YYYY --out work/<year>` 输出与 PDF/xlsx 解析器相同格式的
+`transactions_富途_<year>.json`、`transactions_长桥_<year>.json`、`transactions_<year>.json`、`openings_<year>.json`、
+`build_notes.json`。映射规则：
+
+| 来源 | 标准记录 |
+|---|---|
+| 富途 `deals_<MARKET>.json` | 每笔成交一条 `买入`/`卖出`；`quantity` 正买负卖，`gross` 负买正卖；期权按 `security_type=OPTION` 乘 100，`option_id` = 合约代码；费用取 `order_fees.json` 的 `total_fee`，同一订单多笔成交按名义金额分摊（`fee <= 0`） |
+| 富途 `cash_logs.json` | `Cash Dividend` → `股息`；`NRA Withholding Tax` 负 → `股息 tax<0`、正 → 退税 `tax>0`；`Margin/Debit Interest` → `利息`；`Coupon`（卡券）默认忽略 |
+| 长桥 `statements/monthly|daily/*_trades.csv` | 每行一条成交：`fee = −|clear_amount − trade_amount|`；期权行 `category=期权`，`option_id` 由合约代码生成（如 `240809 4 Put`）；`source_id = contract_no` |
+| 长桥 `executions.json`（无对账单行的订单） | 按 order_id 聚合成交，`gross = round(Σ qty×price×mult, 2)`；费用取现金流 `Stock Trade Fee` / `Stock Sell Commission` / `Option Purchase Fee` / `Option Sell Fee` 行，按“费用在下一美股交易日盘前过账、归属上一美股交易日”的规律分摊到同日订单（覆盖 2024-04..07 只有加密 PDF 的月份） |
+| 长桥 `equity_holding_changes.csv` | `OptionExercise` → 找到正股腿（标的相同、数量 = 100×合约数、价格 = 行权价、日期在到期日 −2..+5 天内）改记为 `行权买入/行权卖出`；期权在到期日（合约代码 YYMMDD）按 0 价值平仓（多头→`卖出`，空头→`买入`）。`IPO Allotted` → 按中签对价记 `买入`，费用 = 中签扣款 + 申请费 − 对价。`Stock Card Reward` → 零成本 `买入`（gross=0） |
+| 长桥 `cash_flow.json` | `Cash Dividend` → `股息`；`Withholding Tax/Dividend Fee`（`CO Other FEE`）→ `股息 tax<0`；`Credit Corporate Action Funds ... Reversal ... Withholding` → 退税 `tax>0`；`ADR Fee` / `Debit Interest` / `Short Selling Interest` / `IPO Financing Interest` → `利息`（按币种归美国/香港）；`Promotion Adjustment Credit`、Scrip/Handling Fee 忽略 |
+| 长桥 `fund_trades.csv` | 货币基金申购/赎回 → `category=基金` 的 `买入/卖出`（`compute.py` 默认排除，`--include-funds` 计入） |
+| 期初结转 | 上一年 12 月 `equity_holdings.csv` 的 `ST` 持仓 × `cost_price`，并加回当月买入费用（仅当该持仓全部为当月买入）；逐 lot FIFO 请用 `make_openings.py` 从上一年的 summary 生成 |
+
+注意事项：
+
+- 富途 `deal history` 单次窗口 ≤ ~90 天（HTTP 400）、`page-size` ≤ 50；`cash-logs` 单次 ≤ ~1 年（HTTP 439，限流）——`pull_futu.py` 已分段并退避重试。
+- 长桥 JSON 月结单从 2024-08 起；2024-04..07 只有加密 PDF（密码规则：手机号后 4 位 + 开户证件号后 4 位），`parse_cli.py` 用 executions + 现金流重建。
+- 富途年度账单的“成交时间”是香港时间；`parse_cli.py` 用美东交易日（`America/New_York`），盘后成交的日期标签可能差一天，不影响年度合计。
+- 长桥货币基金在基金账户，不在 `assets`/`portfolio`/`positions` 中；`longbridge fund position UT/FD/<ISIN>` 可查。
+- `build_positions.py` 用 summary 的 `ending_cost/ending_qty` 作为 `cost_basis`（与所选核算方法一致；`--method fifo` 时附 `lots`），现价取快照 `quotes.json`（长桥）与 `positions.json`（富途）。

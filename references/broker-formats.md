@@ -260,3 +260,17 @@ AAPL 0.00 1.00 1.00 2.00 200.00 1.995 0.50 100.00% 200.00
 | 费用 | `--fee-source detail` 与 `net` 的差异逐笔看 |
 
 差异优先排查：漏月、重复 decrypted、期权行权未平仓、IPO 成本、基金误计入、同一天买卖顺序。
+
+## 五、官方 CLI 快照（pull_*.py / parse_cli.py）
+
+除 PDF / xlsx 外，也可以直接用官方 CLI 的快照：
+
+- 富途：`futu account list / account funds / position / deal history / order history / order fees / account cash-logs`；
+  `deals_<MARKET>.json` 是逐笔成交（`price`/`qty` 为字符串），`order_fees.json` 是每单的费用明细
+  （Commission / Platform Fees / Settlement Fees / ...），`cash_logs.json` 含 `Cash Dividend`、`NRA Withholding Tax`、
+  `Margin/Debit Interest` 等（`cash_change` 带千分位，`balance` 文本里带币种）。
+- 长桥：`order executions --history`（逐笔成交，UTC 时间）、`order --history`、`cash-flow`（含 `CO Other FEE` 里的
+  分红预扣税、`ADR Fee`、`Short Selling Interest`、`IPO ...` 等）、`statement list` + `statement export`（JSON 月结单
+  导出为 `stock_trades.csv` / `option_trades.csv` / `equity_holdings.csv` / `equity_holding_changes.csv` / `fund_trades.csv`
+  等，`clear_amount` 为净现金流）、`fund position UT/FD/<ISIN>`（货币基金）。
+- 字段到标准交易的映射、费用分摊规则和已知限制见 `references/data-schema.md` §9。

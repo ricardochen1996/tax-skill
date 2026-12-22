@@ -112,3 +112,11 @@ fee = -(total_cost - 总对价)
 | 方法 | 加权平均（与旧表衔接） | `--method fifo` 可切换 |
 
 > 样本数字仅用于说明差异，不构成对任何个人申报结果的结论。实际申报前请用原始账单复核。
+
+## 13. CLI 直连流程（可选）
+
+新增 `scripts/pull_futu.py`、`scripts/pull_longbridge.py`、`scripts/parse_cli.py`、`scripts/build_positions.py`：
+用富途/长桥官方 CLI 的 JSON/CSV 快照直接生成标准交易 JSON 与期初结转（口径与 PDF/xlsx 解析器一致），
+覆盖期权行权/到期（0 价值平仓 + 正股腿记行权买入/卖出）、IPO 中签、Stock Card Reward（零成本买入）、卖空、
+货币基金（`基金` 类别，默认排除）、以及无 CSV 月结单月份（2024-04..07 仅加密 PDF）用 executions + 现金流费用
+按美股交易日重建。文档见 README「CLI 直连流程」、SKILL.md、`references/data-schema.md` §9。
