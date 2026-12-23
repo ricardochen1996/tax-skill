@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Build the positions JSON consumed by plan.py from a compute summary + live quotes.
 
-Cost basis = summary ending_cost / ending_qty (so it matches the skill's own cost basis;
-pass --method fifo with a FIFO summary to attach the ending lots).
+Cost basis = summary ending_cost / ending_qty (so it matches the skill's own FIFO cost
+basis; the summary's ending lots are attached when present).
 Prices come from the CLI snapshot: Longbridge quotes.json (last) and Futu positions.json
 (nominal_price).  The output matches assets/positions.example.json.
 
 Usage:
   python3 scripts/build_positions.py --summary work/2026/summary_fifo_2026.json \
-      --snapshot data/2026-12-22 --method fifo --out work/2026/positions_2026-12-22.json
+      --snapshot data/2026-12-22 --out work/2026/positions_2026-12-22.json
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ def main():
     ap.add_argument("--snapshot", default=None)
     ap.add_argument("--summary", required=True)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--method", default="weighted")
+    ap.add_argument("--method", choices=["fifo"], default="fifo")
     ap.add_argument("--as-of", default=None)
     args = ap.parse_args()
 
@@ -79,7 +79,7 @@ def main():
             "cost_basis": round(cost / qty, 4),
             "current_price": prices[key],
         }
-        if args.method == "fifo" and inst.get("ending_lots"):
+        if inst.get("ending_lots"):
             pos["lots"] = [
                 {"date": l.get("date", ""), "quantity": float(l["quantity"]), "cost": float(l["unit_cost"])}
                 for l in inst["ending_lots"]

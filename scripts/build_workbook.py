@@ -6,7 +6,6 @@ Sheets
   2. 个股盈亏分红核算表
   3. 年度个税汇总计算表
   4. 申报提示与校验
-  5. 方法对比 (optional, when --compare-summary is supplied)
 """
 from __future__ import annotations
 
@@ -251,7 +250,7 @@ def write_instruments(ws, summary: Dict[str, Any]) -> None:
         row += 1
         rate = _value(rates, "HKD" if market == "香港" else "USD")
         for inst in sorted(market_insts, key=lambda x: (x.get("code", ""), x.get("category", ""))):
-            notes = f"  [{inst.get('method_used', '')}]"
+            notes = ""
             if inst.get("notes"):
                 notes += "  " + "；".join(inst["notes"][:2])
             _merge(ws, row, 1, row, ncols,
@@ -355,9 +354,7 @@ def write_tax(ws, summary: Dict[str, Any]) -> None:
     _cell(ws, 2, 4, "HKD/CNY", bold=True, fill=FILL_TOTAL)
     _cell(ws, 2, 5, _value(rates, "HKD"), fmt=FMT_PRICE, fill=FILL_TOTAL)
     _cell(ws, 3, 1, "核算方法", bold=True, fill=FILL_BLUE)
-    _merge(ws, 3, 2, 3, 5,
-           {"weighted": "年度加权平均成本法", "fifo": "逐笔先进先出（FIFO）"}.get(
-               summary.get("method"), summary.get("method")), align=LEFT)
+    _merge(ws, 3, 2, 3, 5, "逐笔先进先出（FIFO）", align=LEFT)
 
     row = 5
     _merge(ws, row, 1, row, 5, "▎原币汇总（与券商账单对账用）", bold=True,
@@ -428,8 +425,7 @@ def write_tax(ws, summary: Dict[str, Any]) -> None:
     row += 1
     settings = summary.get("settings", {})
     assumptions = [
-        ("成本核算", {"weighted": "年度加权平均（原模板口径）", "fifo": "逐笔 FIFO"}.get(
-            summary.get("method"), summary.get("method"))),
+        ("成本核算", "逐笔先进先出（FIFO）"),
         ("买入手续费", "计入成本" if settings.get("include_buy_fees") else "未计入成本（legacy 口径）"),
         ("货币基金/余额通", "已排除" if not settings.get("include_funds") else "已计入"),
         ("期权", "按独立标的核算，不与正股成本混算"),
@@ -565,78 +561,9 @@ def write_tips(ws, summary: Dict[str, Any], records: List[Dict[str, Any]],
 
 
 # ---------------------------------------------------------------------------
-# Sheet 5
-# ---------------------------------------------------------------------------
-def write_compare(ws, summary: Dict[str, Any], compare: Dict[str, Any]) -> None:
-    year = summary["year"]
-    _merge(ws, 1, 1, 1, 7, f"{year}年 成本核算方法对比", bold=True)
-    ws.cell(row=1, column=1).font = TITLE
-    _cell(ws, 2, 1, "方法A", bold=True, fill=FILL_BLUE)
-    _merge(ws, 2, 2, 2, 3, summary.get("method", ""), align=LEFT)
-    _cell(ws, 2, 4, "方法B", bold=True, fill=FILL_BLUE)
-    _merge(ws, 2, 5, 2, 6, compare.get("method", ""), align=LEFT)
-
-    row = 4
-    _merge(ws, row, 1, row, 7, "▎市场汇总（原币）", bold=True, fill=FILL_SECTION, align=LEFT)
-    row += 1
-    _header_row(ws, row, ["市场", "方法A净盈亏", "方法B净盈亏", "差异", "方法A应补缴", "方法B应补缴", "应补缴差异"])
-    row += 1
-    for market in ("美国", "香港"):
-        a = summary.get("markets", {}).get(market, {})
-        b = compare.get("markets", {}).get(market, {})
-        ap = _value(a, "realized_pnl")
-        bp = _value(b, "realized_pnl")
-        ao = _value(a, "owed")
-        bo = _value(b, "owed")
-        _cell(ws, row, 1, market, bold=True)
-        _cell(ws, row, 2, ap, fmt=FMT_MONEY, align=RIGHT)
-        _cell(ws, row, 3, bp, fmt=FMT_MONEY, align=RIGHT)
-        _cell(ws, row, 4, bp - ap, fmt=FMT_MONEY, align=RIGHT, fill=FILL_TOTAL)
-        _cell(ws, row, 5, ao, fmt=FMT_MONEY, align=RIGHT)
-        _cell(ws, row, 6, bo, fmt=FMT_MONEY, align=RIGHT)
-        _cell(ws, row, 7, bo - ao, fmt=FMT_MONEY, align=RIGHT, fill=FILL_TOTAL)
-        row += 1
-
-    row += 1
-    _merge(ws, row, 1, row, 7, "▎个股差异（按绝对差异排序）", bold=True,
-           fill=FILL_SECTION, align=LEFT)
-    row += 1
-    _header_row(ws, row, ["券商", "代码", "品类", "方法A净盈亏", "方法B净盈亏", "差异", "备注"])
-    row += 1
-    a_map = {(i.get("broker"), i.get("code"), i.get("category")): i for i in summary.get("instruments", [])}
-    b_map = {(i.get("broker"), i.get("code"), i.get("category")): i for i in compare.get("instruments", [])}
-    keys = set(a_map) | set(b_map)
-    diffs = []
-    for key in keys:
-        a = a_map.get(key, {})
-        b = b_map.get(key, {})
-        ap = _value(a, "realized_pnl")
-        bp = _value(b, "realized_pnl")
-        diffs.append((abs(bp - ap), key, ap, bp))
-    diffs.sort(reverse=True)
-    for diff, key, ap, bp in diffs[:80]:
-        broker, code, category = key
-        _cell(ws, row, 1, broker)
-        _cell(ws, row, 2, code, align=LEFT)
-        _cell(ws, row, 3, category)
-        _cell(ws, row, 4, ap, fmt=FMT_MONEY, align=RIGHT)
-        _cell(ws, row, 5, bp, fmt=FMT_MONEY, align=RIGHT)
-        _cell(ws, row, 6, bp - ap, fmt=FMT_MONEY, align=RIGHT, fill=FILL_TOTAL)
-        note = ""
-        if abs(diff) > 100:
-            note = "差异较大，检查期权/卖空/期初结转"
-        _cell(ws, row, 7, note, align=LEFT)
-        row += 1
-
-    _set_widths(ws, {1: 8, 2: 16, 3: 8, 4: 16, 5: 16, 6: 14, 7: 36})
-    ws.freeze_panes = "A4"
-
-
-# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 def build_workbook(summary_path: str, transactions_paths: Sequence[str], out_path: str,
-                   compare_path: Optional[str] = None,
                    holdings_path: Optional[str] = None) -> None:
     with open(summary_path, "r", encoding="utf-8") as fh:
         summary = json.load(fh)
@@ -661,12 +588,6 @@ def build_workbook(summary_path: str, transactions_paths: Sequence[str], out_pat
     ws4 = wb.create_sheet("申报提示与校验")
     write_tips(ws4, summary, records, holdings)
 
-    if compare_path:
-        with open(compare_path, "r", encoding="utf-8") as fh:
-            compare = json.load(fh)
-        ws5 = wb.create_sheet("方法对比")
-        write_compare(ws5, summary, compare)
-
     # Print setup
     for ws in wb.worksheets:
         ws.sheet_view.showGridLines = False
@@ -685,11 +606,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--transactions", nargs="+", required=True,
                         help="canonical transactions JSON (one or more)")
     parser.add_argument("--out", required=True)
-    parser.add_argument("--compare-summary", help="optional second compute result (e.g. FIFO)")
     parser.add_argument("--holdings", help="optional holdings JSON from parse_futu.py")
     args = parser.parse_args(argv)
-    build_workbook(args.summary, args.transactions, args.out,
-                   compare_path=args.compare_summary, holdings_path=args.holdings)
+    build_workbook(args.summary, args.transactions, args.out, holdings_path=args.holdings)
     return 0
 
 

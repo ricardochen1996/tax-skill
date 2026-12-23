@@ -49,23 +49,29 @@ def test_engine():
         _txn(date="2025-03-05", type="买入", code="XYZ", name="XYZ",
              quantity=5, price=40, gross=-200, fee=-1),
     ]
-    weighted = compute_mod.compute(records, "2025", method="weighted",
-                                   rates={"USD": 7, "HKD": 1}, include_buy_fees=True)
     fifo = compute_mod.compute(records, "2025", method="fifo",
                                rates={"USD": 7, "HKD": 1}, include_buy_fees=True)
-    us_w = weighted["markets"]["美国"]
     us_f = fifo["markets"]["美国"]
-    assert abs(us_w["realized_pnl"] - 324.8) < 0.01, us_w["realized_pnl"]
+    # AAPL: sell 4 of the 10-share opening lot @50 -> 479 - 200 = 279
+    # option: (300-1) - (200+1) = 98 ; XYZ short: 249 - 201 = 48  => 425
+    assert fifo["method"] == "fifo"
     assert abs(us_f["realized_pnl"] - 425.0) < 0.01, us_f["realized_pnl"]
-    assert abs(us_w["dividends"] - 5.0) < 0.01
-    assert abs(us_w["withheld"] - 0.5) < 0.01
-    assert abs(us_w["credit_limit"] - 461.72) < 0.01, us_w["credit_limit"]
-    assert abs(us_w["owed"] - 458.22) < 0.01, us_w["owed"]
+    assert abs(us_f["dividends"] - 5.0) < 0.01
+    assert abs(us_f["withheld"] - 0.5) < 0.01
+    assert abs(us_f["credit_limit"] - 602.0) < 0.01, us_f["credit_limit"]
     assert abs(us_f["owed"] - 598.5) < 0.01, us_f["owed"]
+    assert all(i["method_used"] == "fifo" for i in fifo["instruments"])
     # Option must be a separate instrument, not merged into AAPL stock.
-    aapl = [i for i in weighted["instruments"] if i["code"] in ("AAPL", "AAPL250101C100")]
+    aapl = [i for i in fifo["instruments"] if i["code"] in ("AAPL", "AAPL250101C100")]
     assert len(aapl) == 2, [(i["code"], i["category"], i["instrument"]) for i in aapl]
     assert {i["category"] for i in aapl} == {"证券", "期权"}
+    # The old weighted-average method is removed: asking for it must fail.
+    try:
+        compute_mod.compute(records, "2025", method="weighted", rates={"USD": 7, "HKD": 1})
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("weighted-average method should have been removed")
 
 
 def test_parser():
@@ -114,7 +120,7 @@ def _summary_for_plan(pnl=0.0, dividends=0.0, interest=0.0,
                       withheld=0.0, refund=0.0, rate=7.0) -> dict:
     return {
         "year": "2026",
-        "method": "weighted",
+        "method": "fifo",
         "settings": {"tax_rate": 0.20, "floor_negative": True},
         "rates": {"USD": rate, "HKD": 0.91},
         "markets": {
@@ -181,7 +187,7 @@ def test_plan_credit_room():
     assert abs(float(analysis["tax_free_gain_room"]) - 500) < 0.01
     assert abs(float(analysis["loss_offset_room"])) < 0.01
     pos = _position(code="AAA", quantity=100, cost_basis=10, current_price=15)
-    item = plan_mod.position_analysis(pos, base, analysis, 0, "weighted")
+    item = plan_mod.position_analysis(pos, base, analysis, 0, "fifo")
     assert item["recommended_action"] == "sell_tax_free"
     assert abs(float(item["recommended_qty"]) - 100) < 0.01
     assert abs(float(item["recommended_tax"])) < 0.01
@@ -200,7 +206,7 @@ def test_plan_loss_room_cap():
             summary, "香港", {"USD": 7.0, "HKD": 0.91})},
         {"美国": analysis, "香港": plan_mod.country_analysis(
             plan_mod.base_tax_for_market(summary, "香港", {"USD": 7.0, "HKD": 0.91}))},
-        0, "weighted", 1.0,
+        0, "fifo", 1.0,
     )
     # First loss consumes 3,000 of the 4,000 room; the second sells only
     # enough (339 -> rounded up to 340) to finish the offset.
@@ -217,7 +223,7 @@ def test_plan_fifo_and_short():
     short = _position(code="S", side="short", quantity=100,
                       cost_basis=50, current_price=40)
     assert abs(float(short.unrealized) - 1000) < 0.01
-    assert abs(float(plan_mod.realized_for_quantity(short, C.D("100"), 0, "weighted")) - 1000) < 0.01
+    assert abs(float(plan_mod.realized_for_quantity(short, C.D("100"), 0, "fifo")) - 1000) < 0.01
 
 
 if __name__ == "__main__":

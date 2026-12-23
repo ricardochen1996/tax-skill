@@ -13,8 +13,7 @@ Outputs in --out-dir:
   transactions_长桥_2025.json
   transactions_富途_2025.json
   transactions_2025.json
-  summary_weighted_2025.json
-  summary_fifo_2025.json        (with --compare)
+  summary_fifo_2025.json
   openings_2026.json
   境外个税申报_2025.xlsx
 """
@@ -56,8 +55,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--year", required=True)
     parser.add_argument("--out-dir", required=True)
     parser.add_argument("--rates", default="USD=7.0288,HKD=0.90322")
-    parser.add_argument("--method", choices=["weighted", "fifo"], default="weighted")
-    parser.add_argument("--compare", action="store_true", help="also compute the other method")
+    parser.add_argument("--method", choices=["fifo"], default="fifo",
+                        help="cost method: only fifo (official); the weighted-average method was removed")
     parser.add_argument("--exclude-buy-fees", action="store_true")
     parser.add_argument("--legacy-netting", action="store_true")
     parser.add_argument("--carry-in", default="")
@@ -168,31 +167,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         carry_in=carry_in,
         floor_negative=not args.legacy_netting,
     )
-    summary_path = out_dir / f"summary_{args.method}_{args.year}.json"
+    summary_path = out_dir / f"summary_fifo_{args.year}.json"
     _write_json(summary_path, summary)
-    print(f"计算: {args.method} -> {summary_path}")
+    print(f"计算: FIFO -> {summary_path}")
     print(f"  应补缴: ¥{summary['totals']['owed']:,.2f}  "
           f"(美国 ¥{summary['totals']['owed_us']:,.2f} / 香港 ¥{summary['totals']['owed_hk']:,.2f})")
     for warning in summary["warnings"]:
         print(f"  WARN: {warning}")
-
-    compare_path: Optional[str] = None
-    if args.compare:
-        other = "fifo" if args.method == "weighted" else "weighted"
-        compare_summary = compute_mod.compute(
-            records_for_compute,
-            year=args.year,
-            method=other,
-            rates=rates,
-            include_buy_fees=not args.exclude_buy_fees,
-            include_funds=False,
-            tax_rate=0.20,
-            carry_in=carry_in,
-            floor_negative=not args.legacy_netting,
-        )
-        compare_path = str(out_dir / f"summary_{other}_{args.year}.json")
-        _write_json(Path(compare_path), compare_summary)
-        print(f"对比: {other} -> {compare_path}")
 
     # ---- Openings for next year ------------------------------------------
     if not args.no_openings_out:
@@ -211,7 +192,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         ledger_files.append(args.openings)
     build_workbook.build_workbook(
         str(summary_path), ledger_files, str(workbook_path),
-        compare_path=compare_path, holdings_path=holdings_path,
+        holdings_path=holdings_path,
     )
     print(f"完成: {workbook_path}")
     return 0

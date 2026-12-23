@@ -441,7 +441,7 @@ def lb_records(snap: Path, year: int):
             code = norm_lb_code(code_raw, mkt)
             date = r["date"].replace(".", "-")
             ts = dt.datetime.strptime(date, "%Y-%m-%d").replace(tzinfo=HKT).timestamp()
-            # zero-cost acquisition; recorded as 买入(gross=0) so both weighted and FIFO engines carry the lot
+            # zero-cost acquisition; recorded as 买入(gross=0) so the FIFO engine carries the lot
             out.append(dict(_ts=ts, rec=rec(date, "长桥", "香港" if mkt == "HK" else "美国", "证券", code,
                                               r.get("name", ""), "买入", "HKD" if mkt == "HK" else "USD",
                                               qty=qty, price=0.0, gross=0.0, fee=0.0, tax=0.0,

@@ -94,12 +94,11 @@ fee = -(total_cost - 总对价)
 - 结单/账单月份、交易笔数；
 - 未识别代码、疑似重复、负利息、退税超预扣、空头/卖出超持仓；
 - 期末持仓与券商 `holdings` 对账；
-- 加权平均 vs FIFO 对比表；
 - 每个标的的 `method_used` 和备注。
 
 ## 11. 年度衔接
 
-`make_openings.py` 把期末多头按 lot 或平均成本转成下一年 `期初结转`；FIFO 保留 lot 顺序，加权平均保留汇总成本。期末空头暂不支持自动结转。
+`make_openings.py` 把期末多头按 lot 转成下一年 `期初结转`，保留 lot 顺序（无 lots 时按平均成本兜底一条）。期末空头暂不支持自动结转。
 
 ## 12. 默认值与旧表复刻
 
@@ -109,7 +108,7 @@ fee = -(total_cost - 总对价)
 | 负利息 | floor 至 0 | `--legacy-netting` |
 | 期权 | 独立标的 | 旧数据无法完全还原，建议重解析 |
 | 费用 | 净现金流差额 | `--fee-source detail` |
-| 方法 | 加权平均（与旧表衔接） | `--method fifo` 可切换 |
+| 方法 | 逐笔 FIFO | （已移除加权平均，见第 14 条） |
 
 > 样本数字仅用于说明差异，不构成对任何个人申报结果的结论。实际申报前请用原始账单复核。
 
@@ -120,3 +119,14 @@ fee = -(total_cost - 总对价)
 覆盖期权行权/到期（0 价值平仓 + 正股腿记行权买入/卖出）、IPO 中签、Stock Card Reward（零成本买入）、卖空、
 货币基金（`基金` 类别，默认排除）、以及无 CSV 月结单月份（2024-04..07 仅加密 PDF）用 executions + 现金流费用
 按美股交易日重建。文档见 README「CLI 直连流程」、SKILL.md、`references/data-schema.md` §9。
+
+
+## 14. 移除年度加权平均口径，只保留 FIFO
+
+年度加权平均不是官方认可的口径，已从本 skill 彻底移除：
+
+- `compute.py`：删除 `compute_weighted_instrument` 与 `_detect_short_activity`；`--method` 仅接受 `fifo`（默认 `fifo`，传 `weighted` 报错）；`summary.method` 固定为 `fifo`，`method_used` 固定为 `fifo`。
+- `plan.py` / `run.py` / `build_positions.py`：`--method` 仅接受 `fifo`；`plan.py` 的 `realized_for_quantity` 一律按 FIFO lots 计算（无 lots 时用 aggregate 成本兜底）；报告/Excel 文案去掉加权平均相关段落。
+- `build_workbook.py`：移除 `--compare-summary` 与“方法对比”表，固定输出 4 张表；成本核算口径写“逐笔先进先出（FIFO）”。
+- `references/original-spec.md` 已删除（其内容是旧的年度加权平均方法说明）。
+- `selftest.py` 改为只测 FIFO，并断言 `method="weighted"` 抛出 `ValueError`。

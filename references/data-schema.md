@@ -92,7 +92,7 @@
 
 ## 6. 期初结转格式
 
-### 6.1 单笔汇总（加权平均）
+### 6.1 单笔汇总（无 lots 时的兜底格式）
 
 ```json
 [
@@ -115,7 +115,7 @@
 ]
 ```
 
-### 6.2 分 lot（FIFO）
+### 6.2 分 lot（FIFO，默认与推荐）
 
 同一条记录可带 `lots`，或在文件中写多条同代码、不同 `price/gross` 的 `期初结转`：
 
@@ -139,7 +139,7 @@
 }
 ```
 
-`make_openings.py` 会按上一年度结果自动生成：FIFO 每个剩余 lot 一条，加权平均每个标的汇总一条。期末空头不会自动结转，需手工处理。
+`make_openings.py` 会按上一年度 FIFO 结果自动生成：每个剩余 lot 一条（顺序即 FIFO 顺序；结果没有 lots 时按平均成本兜底一条）。期末空头不会自动结转，需手工处理。
 
 ## 7. compute.py 输出
 
@@ -148,7 +148,7 @@
 ```json
 {
   "year": "2026",
-  "method": "weighted",
+  "method": "fifo",
   "settings": {
     "include_buy_fees": true,
     "include_funds": false,
@@ -169,7 +169,7 @@
       "ending_short_qty": 0, "ending_short_proceeds": 0,
       "dividends": 10, "withheld": 1, "refund": 0,
       "interest": 0,
-      "method_used": "weighted",
+      "method_used": "fifo",
       "notes": [],
       "ending_lots": []
     }
@@ -243,7 +243,7 @@
 |---|---|
 | `--transactions` | 一个或多个标准 JSON |
 | `--openings` | 期初结转 JSON |
-| `--method weighted\|fifo` | 核算方法 |
+| `--method fifo` | 核算方法（仅支持 FIFO；`weighted` 已移除，传入会报错） |
 | `--rates USD=..,HKD=..` | 年末汇率 |
 | `--exclude-buy-fees` | 不计买入手续费（旧模板口径） |
 | `--legacy-netting` | 允许负利息冲减（旧模板口径） |
@@ -258,7 +258,6 @@
 |---|---|
 | `--summary` | compute 输出 |
 | `--transactions` | 台账 JSON（可多个，含 openings） |
-| `--compare-summary` | 可选第二种方法摘要 |
 | `--holdings` | 可选券商持仓 JSON（parse_futu 输出） |
 | `--out` | xlsx 路径 |
 
@@ -270,7 +269,7 @@
 | `--positions` | 当前持仓 JSON（模板 `assets/positions.example.json`） |
 | `--as-of` | 报价日期 |
 | `--rates` | 年末汇率估计 |
-| `--method weighted\|fifo` | 成本口径；与 summary 保持一致 |
+| `--method fifo` | 成本口径（仅支持 FIFO；与 summary 一致） |
 | `--carry-in 美国=..,香港=..` | 覆盖上年结转抵免（RMB） |
 | `--cash-needed` | 12 月需要筹集的人民币现金 |
 | `--max-sell-pct` | 每个标的最多卖出比例 |

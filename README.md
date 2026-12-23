@@ -1,6 +1,6 @@
 # overseas-securities-tax
 
-中国居民个人境外证券所得个税计算、申报与年末税务筹划 skill。输入富途/长桥月结单、年度账单，输出可复核的交易台账、FIFO/加权平均盈亏、分国分项境外税款抵免和申报 Excel；年度未结束时，可根据 1–11 月已实现交易和当前报价，评估持有/买入/卖出的税负。
+中国居民个人境外证券所得个税计算、申报与年末税务筹划 skill。输入富途/长桥月结单、年度账单，输出可复核的交易台账、逐笔 FIFO 盈亏、分国分项境外税款抵免和申报 Excel；年度未结束时，可根据 1–11 月已实现交易和当前报价，评估持有/买入/卖出的税负。
 
 `SKILL.md` 在仓库根目录，因此这个仓库本身就是一个可直接安装的 skill 包。
 
@@ -48,7 +48,6 @@ overseas-securities-tax/
 │   ├── tax-planning.md          # 年末筹划公式、阈值与示例
 │   ├── workbook-spec.md         # Excel 各表列定义
 │   ├── troubleshooting.md       # 常见差异与修复
-│   ├── original-spec.md         # 原始方法说明（追溯用）
 │   └── changelog.md             # 相对原始脚本的口径修正
 ├── scripts/
 │   ├── selftest.py              # 合成数据自检
@@ -59,9 +58,9 @@ overseas-securities-tax/
 │   ├── pull_futu.py             # 富途官方 CLI 快照拉取（可选）
 │   ├── parse_cli.py             # CLI 快照 → 标准交易 JSON + 期初结转（可选）
 │   ├── build_positions.py       # summary + 快照报价 → plan.py 持仓 JSON（可选）
-│   ├── compute.py               # FIFO / 加权平均 + 税额链
+│   ├── compute.py               # 逐笔 FIFO + 税额链
 │   ├── make_openings.py         # 期末 → 下年期初结转
-│   ├── build_workbook.py        # 生成 4~5 张表的 Excel
+│   ├── build_workbook.py        # 生成 4 张表的 Excel
 │   ├── plan.py                  # 年末税务筹划：持有/买入/卖出情景
 │   └── common.py                # 共享字段/文本/校验工具
 ├── requirements.txt
@@ -83,7 +82,7 @@ python3 scripts/run.py --year 2025 \
   --futu-workbook work/2025_年度账单.xlsx \
   --openings work/openings_2025.json \
   --rates USD=7.0288,HKD=0.90322 \
-  --compare --out-dir work/out_2025
+  --out-dir work/out_2025
 ```
 
 年末筹划（需要 1–11 月 summary + 当前持仓）：
@@ -120,7 +119,7 @@ python3 scripts/pull_longbridge.py --out data/2026-12-22/longbridge
 # 2) 快照 -> 标准交易 JSON + 期初结转（work/<year>/）
 python3 scripts/parse_cli.py --snapshot data/2026-12-22 --year 2026 --out work/2026
 
-# 3) 计算（加权或 FIFO；汇率用当年 12/31 央行中间价，年末前先用最新中间价估算）
+# 3) 计算（逐笔 FIFO；汇率用当年 12/31 央行中间价，年末前先用最新中间价估算）
 python3 scripts/compute.py --transactions work/2026/transactions_2026.json \
   --openings work/2026/openings_2026.json --year 2026 --method fifo \
   --rates USD=6.7060,HKD=0.85631 --out work/2026/summary_fifo_2026.json
@@ -139,7 +138,7 @@ python3 scripts/plan.py --summary work/2026/summary_fifo_2026.json \
 # 6) 申报底稿
 python3 scripts/build_workbook.py --summary work/2026/summary_fifo_2026.json \
   --transactions work/2026/transactions_2026.json work/2026/openings_2026.json \
-  --compare-summary work/2026/summary_weighted_2026.json --out work/2026/境外个税申报_2026.xlsx
+  --out work/2026/境外个税申报_2026.xlsx
 ```
 
 CLI 模式要点（细节见 `references/data-schema.md` §9）：
@@ -158,6 +157,7 @@ CLI 模式要点（细节见 `references/data-schema.md` §9）：
 - 负利息/负股息 floor 至 0，不跨项目抵减。
 - 财产转让亏损只备查，不抵减其他所得、不结转。
 - 超限额境外税额可结转 5 年（`--carry-in`）。
+- **成本核算只用逐笔 FIFO**（官方认可口径）；年度加权平均口径已从本 skill 移除。
 - 默认买入手续费计入成本；期权与正股分开核算。
 - 汇率使用年末中国人民银行中间价。
 - 年末筹划：亏损只抵同市场同项目当年收益、不结转；超额境外税额可吸收新增收益；买入本身不产生当年税额。

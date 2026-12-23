@@ -1,6 +1,6 @@
 ---
 name: overseas-securities-tax
-description: 中国居民个人境外证券所得个税计算、申报与年末税务筹划。解析富途/长桥月结单和年度账单，生成交易台账、逐笔 FIFO 或年度加权平均盈亏、分国分项境外税款抵免、可结转余额和申报 Excel；在年度未结束时，根据 1-11 月已实现交易和当前报价，评估持有/买入/卖出以降低当年税额。当用户提到境外所得、个税申报、富途/长桥账单、美股/港股报税、FIFO 成本、境外抵免、报税模板、年末税务筹划、持有还是卖出时使用。Overseas securities tax filing and year-end planning for Chinese residents: Futu/Longbridge statements, US/HK stocks, FIFO or weighted-average cost, foreign tax credit, hold/buy/sell tax optimization, Excel workpapers.
+description: 中国居民个人境外证券所得个税计算、申报与年末税务筹划。解析富途/长桥月结单和年度账单，生成交易台账、逐笔 FIFO 盈亏、分国分项境外税款抵免、可结转余额和申报 Excel；在年度未结束时，根据 1-11 月已实现交易和当前报价，评估持有/买入/卖出以降低当年税额。当用户提到境外所得、个税申报、富途/长桥账单、美股/港股报税、FIFO 成本、境外抵免、报税模板、年末税务筹划、持有还是卖出时使用。Overseas securities tax filing and year-end planning for Chinese residents: Futu/Longbridge statements, US/HK stocks, FIFO cost basis, foreign tax credit, hold/buy/sell tax optimization, Excel workpapers.
 ---
 
 # 境外证券所得个税申报
@@ -25,7 +25,7 @@ python3 scripts/run.py --year 2025 \
   --futu-workbook work/2025_年度账单.xlsx \
   --openings work/openings_2025.json \
   --rates USD=7.0288,HKD=0.90322 \
-  --compare --out-dir work/out_2025
+  --out-dir work/out_2025
 
 # 3) 分步执行（需要手工调整交易时）
 python3 scripts/parse_longbridge.py --pdf-dir work/2025/长桥 \
@@ -36,11 +36,10 @@ python3 scripts/parse_futu.py --workbook work/2025_年度账单.xlsx --year 2025
 python3 scripts/compute.py \
   --transactions work/transactions_长桥_2025.json work/transactions_富途_2025.json \
   --openings work/openings_2025.json --year 2025 \
-  --method weighted --rates USD=7.0288,HKD=0.90322 \
-  --out work/summary_2025.json
-python3 scripts/build_workbook.py --summary work/summary_2025.json \
+  --method fifo --rates USD=7.0288,HKD=0.90322 \
+  --out work/summary_fifo_2025.json
+python3 scripts/build_workbook.py --summary work/summary_fifo_2025.json \
   --transactions work/transactions_长桥_2025.json work/transactions_富途_2025.json work/openings_2025.json \
-  --compare-summary work/summary_fifo_2025.json \
   --out work/境外个税申报_2025.xlsx
 ```
 
@@ -50,9 +49,9 @@ python3 scripts/build_workbook.py --summary work/summary_2025.json \
 |---|---|
 | `transactions_长桥_YYYY.json` / `transactions_富途_YYYY.json` | 分券商解析结果，便于逐笔核对 |
 | `transactions_YYYY.json` | 合并后的标准交易台账 |
-| `summary_weighted_YYYY.json` / `summary_fifo_YYYY.json` | 计算明细（含分市场、分标的、校验警告） |
+| `summary_fifo_YYYY.json` | 计算明细（含分市场、分标的、校验警告） |
 | `openings_YYYY+1.json` | 下一年度期初结转（按剩余 lot） |
-| `境外个税申报_YYYY.xlsx` | 4 张主表 + 可选方法对比表 |
+| `境外个税申报_YYYY.xlsx` | 4 张表 |
 
 ## 输入清单
 
@@ -68,9 +67,8 @@ python3 scripts/build_workbook.py --summary work/summary_2025.json \
    - 2025 示例：USD 7.0288，HKD 0.90322
    - 每年必须重新确认，不要沿用。
 4. **上年度期初结转**：`openings_YYYY.json`；首次使用该 skill 的年度，从上一年度期末持仓/成本手工生成。
-5. **核算方法**：`weighted`（年度加权平均，原模板口径）或 `fifo`（逐笔先进先出）。
-   - 与上一年度保持一致；上一年用加权平均，本年继续用加权平均。
-   - 有卖空、频繁日内交易、期权多合约时，优先 FIFO。
+5. **核算方法**：只支持 **FIFO（逐笔先进先出）**——官方认可口径；年度加权平均已从本 skill 移除。
+   - `compute.py` / `plan.py` / `run.py` / `build_positions.py` 的 `--method` 只接受 `fifo`（传 `weighted` 会直接报错）。
 6. **ticker map**：长桥交易行只印证券名称，不印代码。用 `assets/ticker-map.zh.json` 起步，新增标的时补充映射。
 
 ## 工作流程
@@ -125,20 +123,19 @@ python3 scripts/parse_futu.py --workbook work/2025_年度账单.xlsx --year 2025
 python3 scripts/compute.py \
   --transactions work/transactions_2025.json \
   --openings work/openings_2025.json --year 2025 \
-  --method weighted --rates USD=7.0288,HKD=0.90322 \
-  --out work/summary_2025.json
+  --method fifo --rates USD=7.0288,HKD=0.90322 \
+  --out work/summary_fifo_2025.json
 ```
 
-- 默认：买入手续费计入成本；负利息/负股息按分项 floor 至 0；期权与正股分开核算。
+- 成本核算固定为逐笔 FIFO（`--method` 仅接受 `fifo`）；买入手续费计入成本；负利息/负股息按分项 floor 至 0；期权与正股分开核算。
 - 复刻旧模板：加 `--exclude-buy-fees --legacy-netting`（会少计买入费用、允许负利息冲减，税务口径存疑）。
 - 有上年度超限额结转抵免：加 `--carry-in 美国=<上年结转金额>,香港=0`。
 
 ### Step 6 — 生成 Excel
 
 ```bash
-python3 scripts/build_workbook.py --summary work/summary_2025.json \
+python3 scripts/build_workbook.py --summary work/summary_fifo_2025.json \
   --transactions work/transactions_2025.json work/openings_2025.json \
-  --compare-summary work/summary_fifo_2025.json \
   --holdings work/transactions_富途_2025.json \
   --out work/境外个税申报_2025.xlsx
 ```
@@ -146,11 +143,11 @@ python3 scripts/build_workbook.py --summary work/summary_2025.json \
 ### Step 7 — 生成下年期初
 
 ```bash
-python3 scripts/make_openings.py --result work/summary_2025.json \
+python3 scripts/make_openings.py --result work/summary_fifo_2025.json \
   --out work/openings_2026.json
 ```
 
-FIFO 结果按剩余 lot 逐笔结转；加权平均结果按平均成本一笔结转。期末空头暂不支持自动结转，脚本会提示。
+FIFO 结果按剩余 lot 逐笔结转（顺序即 FIFO 顺序；结果没有 lots 时按平均成本兜底一条）。期末空头暂不支持自动结转，脚本会提示。
 
 ### Step 8 — 人工复核
 
@@ -208,7 +205,7 @@ python3 scripts/plan.py \
   --xlsx work/2026/tax_plan.xlsx
 ```
 
-4. **先问清约束**：年底是否需要现金、金额；是否必须保留某些持仓；是否允许卖出后买回；是否只做单向交易；加权平均还是 FIFO；2025 年结转抵免是否为本表假设的 0；12 月预计分红/利息。
+4. **先问清约束**：年底是否需要现金、金额；是否必须保留某些持仓；是否允许卖出后买回；是否只做单向交易；成本口径固定 FIFO；2025 年结转抵免是否为本表假设的 0；12 月预计分红/利息。
 5. **读报告**：先看持有 vs 推荐组合的应补税差，再看每个标的的“建议数量/预计税影响/理由”，最后看情景对比和风险。不要直接把“税最少”当成“应该交易”。
 
 核心规则：
@@ -216,7 +213,7 @@ python3 scripts/plan.py \
 - 财产转让亏损只能抵消同市场、同项目的当年收益；不能抵股息/利息，不能结转。超过可抵消额度的亏损会被浪费。
   （同一国家内不同证券盈亏合并是原模板口径；如主管税务机关要求按笔/按标的，需调整。）
 - 超额境外税额（已缴+结转 > 抵免限额）可以吸收新增收益；免税空间内实现收益不增加税额，适合调仓。
-- 买入本身不产生当年税额；加权平均下先买后卖可能递延当年收益，但只是递延。FIFO 下通常不影响老 lot。
+- 买入本身不产生当年税额；FIFO 下新 lot 在队尾，不影响已持有老 lot 的卖出成本。
 - 卖后立即买回、或仅为税务目的安排交易，可能触发一般反避税条款；不要依赖。
 - 年末汇率/12 月价格/12 月分红都是估计值；用实际数据重跑。
 
@@ -296,7 +293,7 @@ python3 scripts/plan.py \
 | 期初持仓把已到期期权带进下一年 | 未解析期权行权/到期 | 解析 `期权行权/期权到期` 行，按 0 价值平仓 |
 | 富途利息市场归属错误 | 月度利息扣除是 HKD | 按币种归香港，不按账户主币种 |
 | IPO 价格放大 100 倍 | `@HKD 2,394.00` 是总额不是单价 | 用总额 ÷ 股数 |
-| 同一天先卖后买被当成卖空 | 月结单排序 | 按日终净持仓判断是否真卖空 |
+| 同一天先卖后买被当成卖空 | 月结单排序 | FIFO 按逐笔先后匹配：先卖后买按空头开仓、买入回补处理 |
 | 月末 PDF 重复 | `xxx.pdf` + `xxx_decrypted.pdf` | 只解析 `_decrypted.pdf` |
 | 文本出现乱码/控制字符 | PDF 抽取的 `\x01`、康熙部首 | `normalize_text` 统一处理；不要手改原文 |
 
@@ -310,7 +307,6 @@ python3 scripts/plan.py \
 2. **个股盈亏分红核算表**：按市场/标的/券商列示期初、买入、卖出、已实现成本、净盈亏、分红、预扣税、退税、期末持仓。
 3. **年度个税汇总计算表**：原币汇总 → ①~⑬ 人民币计税链 → 年度汇总 → 口径与假设。
 4. **申报提示与校验**：申报时间、渠道、凭证、数据校验结果、待人工确认事项、免责声明。
-5. **方法对比**（可选）：加权平均 vs FIFO 的分市场、分标的差异。
 
 ## 隐私与合规
 
@@ -326,8 +322,7 @@ python3 scripts/plan.py \
 - `references/tax-rules.md` — 中国境外所得个税规则与来源
 - `references/workbook-spec.md` — Excel 各表列定义与口径
 - `references/troubleshooting.md` — 常见差异与修复
-- `references/original-spec.md` — 上传材料中的原始方法说明（追溯用）
-- `references/changelog.md` — 相对原始脚本的口径修正
+- `references/changelog.md` — 口径修正记录（含第 14 条：移除年度加权平均，只保留 FIFO）
 - `references/tax-planning.md` — 年末持有/买入/卖出筹划的公式、阈值与示例
 - `scripts/plan.py` — 年末筹划：YTD summary + 当前持仓 → 持有/卖出/加仓建议
 - `scripts/pull_futu.py` / `scripts/pull_longbridge.py` — 官方 CLI 快照拉取（可选）

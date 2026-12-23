@@ -219,13 +219,13 @@ def country_analysis(base: Dict[str, Any]) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 def realized_for_quantity(position: Position, sell_qty: Decimal,
                           fee_bps: float = 0.0,
-                          method: str = "weighted") -> Decimal:
+                          method: str = "fifo") -> Decimal:
     """Realized P&L in original currency for selling/covering sell_qty."""
     sell_qty = abs(sell_qty)
     if sell_qty <= 0:
         return D("0")
     fee = position.market_value * D(str(fee_bps)) / D("10000") * (sell_qty / position.quantity)
-    if method == "fifo" and position.lots:
+    if position.lots:
         remaining = sell_qty
         realized = D("0")
         for lot in position.lots:
@@ -673,7 +673,7 @@ def build_report(
     lines.append("- 财产转让亏损不能抵减股息/利息，也不能结转；只用于抵消同市场、同项目的当年收益。")
     lines.append("- 亏损超过当年收益的部分会被浪费；不要为了“省税”卖出超过可抵消额度的亏损。")
     lines.append("- 超额境外税额（已缴+结转 > 抵免限额）可以吸收新增收益；在 tax-free 空间内实现收益不增加税额。")
-    lines.append("- 买入本身不产生当年税额；它改变未来成本基础。加权平均口径下，先买后卖可能递延当年收益，但只是递延，且需口径一致。")
+    lines.append("- 买入本身不产生当年税额；它改变未来成本基础。FIFO 下新 lot 排在队尾，不影响已持有老 lot 的卖出成本。")
     lines.append("- 卖出后立即买回、或仅为税务目的安排交易，可能触发一般反避税条款；不要依赖此类操作。")
     lines.append("- 年末汇率和 12 月价格是估计值；报告中的敏感性分析仅用于判断方向。")
     lines.append("")
@@ -686,11 +686,11 @@ def build_report(
         lines.append("|---|---:|---:|---:|---:|---:|---|")
         for item in planned:
             p = item["position"]
-            note = "买入本身不产生 2026 年税额；改变未来成本基础"
+            note = "买入本身不产生 2026 年税额；改变未来成本基础（FIFO：新 lot 在队尾）"
             if p.unrealized < 0:
-                note = "浮亏仓位：先买后卖会抬高均价、缩小可确认亏损；若想收割亏损，应先卖后买（注意 GAAR/投资判断）"
+                note = "浮亏仓位：FIFO 下新 lot 不影响老 lot；要确认亏损需卖出老 lot（注意 GAAR/投资判断）"
             elif item["recommended_qty"] > EPS and p.planned_buy_price > p.cost_basis:
-                note = "若先买后卖（加权平均），可递延当年收益；只是递延，不是永久节省"
+                note = "FIFO 下新 lot 在队尾，通常不影响已持有老 lot 的卖出成本"
             lines.append(
                 f"| {p.code}{(' ' + p.option_id) if p.option_id else ''} | "
                 f"{_fmt_qty(item['planned_buy_quantity'])} | {_fmt_money(item['planned_buy_price'], p.currency)} | "
@@ -702,10 +702,8 @@ def build_report(
     lines.append("## 关于买入")
     lines.append("")
     lines.append("- 买入本身不产生 2026 年税额；它增加持仓、改变未来成本基础。")
-    lines.append("- 加权平均口径下，如果你计划在 12 月同时减仓，先买后卖可能降低当年已实现收益；")
-    lines.append("  这只是把税递延到未来，不是永久节省。FIFO 下通常不影响已持有老 lot 的卖出成本。")
-    lines.append("- 如果是浮亏仓位并想收割亏损：加权平均下先买后卖会抬高均价、缩小可确认亏损；")
-    lines.append("  应先卖后买（但注意 GAAR/投资判断）。FIFO 下新 lot 在队尾，不影响老 lot 的亏损确认。")
+    lines.append("- 成本核算只用 FIFO：新买入的 lot 排在队尾，不影响已持有老 lot 的卖出成本，也不改变当年已实现盈亏。")
+    lines.append("- 如果想收割某只浮亏仓位，卖出时按 FIFO 先出最早的 lot；先买后卖不会抬高已持有老 lot 的成本。")
     lines.append("- 如果只是为了省税而卖出后立即买回，可能触发一般反避税条款；不建议依赖此类操作。")
     lines.append("- 若你确实想加仓，请提供计划买入的数量/价格，我可以用完整交易流水重算买卖顺序的影响。")
     lines.append("")
@@ -763,7 +761,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--positions", required=True, help="current positions JSON")
     parser.add_argument("--as-of", default="", help="quote date, e.g. 2026-11-30")
     parser.add_argument("--rates", default="", help="year-end estimate, e.g. USD=7.00,HKD=0.91")
-    parser.add_argument("--method", choices=["weighted", "fifo"], default="")
+    parser.add_argument("--method", choices=["fifo"], default="",
+                        help="cost method: only fifo (official); the weighted-average method was removed")
     parser.add_argument("--tax-rate", type=float, default=0.20)
     parser.add_argument("--carry-in", default="", help="override, e.g. 美国=0,香港=0 (RMB)")
     parser.add_argument("--expected-dividends", default="",
@@ -808,7 +807,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     rates = dict(summary.get("rates", {}))
     if args.rates:
         rates.update(_parse_rates(args.rates))
-    method = args.method or summary.get("method", "weighted")
+    method = "fifo"
     summary.setdefault("settings", {})["tax_rate"] = args.tax_rate
 
     carry_in: Dict[str, float] = {}
@@ -924,15 +923,15 @@ def main(argv: Optional[List[str]] = None) -> int:
             )
         if float(C.dec(base_by_market[market]["dividends"])) < 0:
             warnings.append(f"{market}: 股息净额为负，请检查分红冲回记录")
-    if method != summary.get("method"):
-        warnings.append(f"positions 的成本口径可能与 summary 不一致：summary={summary.get('method')}，plan={method}")
+    if summary.get("method") not in (None, "fifo"):
+        warnings.append(f"summary 使用了已移除的口径 {summary.get('method')}；请用 compute.py --method fifo 重算")
     if not rates.get("USD") or not rates.get("HKD"):
         warnings.append("汇率不完整；请提供 USD/CNY 与 HKD/CNY 的年末估计值")
     if any(p.category == "期权" for p in positions):
         warnings.append("期权按独立标的核算；行权/到期与正股交割需手工确认")
     if any(p.side == "short" for p in positions):
         warnings.append("空头按平仓买入核算；请确认借券成本和分红补偿")
-    if any(p.lots for p in positions) and method == "fifo":
+    if any(p.lots for p in positions):
         warnings.append("FIFO 使用 positions 中的 lots；请确认 lot 顺序与成本")
     if args.cash_needed > 0 and not any(s["name"] == "raise_cash" for s in scenarios):
         warnings.append("现金需求未生成方案，请检查持仓/排除列表")
@@ -1128,7 +1127,7 @@ def write_xlsx(path: str, summary: Dict[str, Any], positions: List[Position],
         "本表是税务计算与情景分析，不构成税务意见或投资建议。",
         "财产转让亏损不能抵减股息/利息，也不能结转；超过可抵消额度的亏损会被浪费。",
         "超额境外税额（已缴+结转 > 抵免限额）可以吸收新增收益；tax-free 空间内实现收益不增加税额。",
-        "买入本身不产生当年税额；加权平均口径下先买后卖可能递延当年收益，但只是递延。",
+        "成本核算只用 FIFO：新 lot 在队尾，不影响已持有老 lot 的卖出成本。",
         "卖出后立即买回、或仅为税务目的安排交易，可能触发一般反避税条款。",
         "年末汇率和 12 月价格是估计值；请用实际成交价重跑。",
     ]

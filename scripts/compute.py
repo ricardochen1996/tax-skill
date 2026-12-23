@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """Cost-basis and China individual income tax engine.
 
-Methods
--------
-weighted : annual weighted-average cost (the method used by the original
-           Excel template).  Suitable for long-only accounts.
-fifo     : true lot-by-lot FIFO.  Handles long and short positions, options
-           and partial closes.  Recommended for active accounts.
+Method
+------
+fifo : lot-by-lot FIFO (先进先出).  Handles long and short positions, options
+       and partial closes.  This is the only supported cost method; the old
+       annual weighted-average method has been removed.
 
 The engine works entirely in original currency and only converts to RMB for
 the tax chain.  All money is Decimal internally.
@@ -72,7 +71,7 @@ class InstrumentResult:
     withheld: Decimal = D("0")
     refund: Decimal = D("0")
     interest: Decimal = D("0")
-    method_used: str = "weighted"
+    method_used: str = "fifo"
     notes: List[str] = field(default_factory=list)
     ending_lots: List[Dict[str, Any]] = field(default_factory=list)
 
@@ -276,76 +275,6 @@ def compute_fifo_instrument(
     return result
 
 
-def compute_weighted_instrument(
-    records: List[Dict[str, Any]],
-    include_buy_fees: bool,
-) -> InstrumentResult:
-    first = records[0]
-    result = _new_result(first)
-    result.method_used = "weighted"
-    for r in records:
-        tx_type = r["type"]
-        qty = C.dec(r.get("quantity"))
-        gross = C.dec(r.get("gross"))
-        fee = abs(C.dec(r.get("fee")))
-        if tx_type == "期初结转":
-            for lot in _opening_lots(r):
-                result.opening_qty += lot.qty
-                result.opening_cost += lot.qty * lot.unit_cost
-        elif tx_type in ("买入", "行权买入"):
-            result.buy_qty += abs(qty)
-            result.buy_cost += abs(gross) + (fee if include_buy_fees else D("0"))
-        elif tx_type == "送股":
-            result.bonus_qty += abs(qty)
-        elif tx_type in ("卖出", "行权卖出"):
-            result.sell_qty += abs(qty)
-            result.sell_proceeds += gross
-            result.sell_fees += fee
-    total_qty = result.opening_qty + result.buy_qty + result.bonus_qty
-    total_cost = result.opening_cost + result.buy_cost
-    ending_qty = total_qty - result.sell_qty
-    if total_qty > 0 and ending_qty > 0:
-        result.ending_cost = ending_qty * total_cost / total_qty
-    else:
-        result.ending_cost = D("0")
-    result.ending_qty = ending_qty
-    result.realized_cost = total_cost - result.ending_cost
-    result.realized_pnl = result.sell_proceeds - result.realized_cost - result.sell_fees
-    if ending_qty > EPS:
-        result.ending_lots = [{
-            "date": f"{first['date'][:4]}-12-31",
-            "quantity": ending_qty,
-            "unit_cost": result.ending_cost / ending_qty,
-        }]
-    if ending_qty < -EPS:
-        result.notes.append("期末为空头，加权平均法不适用，建议改用 FIFO")
-    return result
-
-
-def _detect_short_activity(records: Iterable[Dict[str, Any]]) -> bool:
-    """Detect an overnight short, ignoring intraday sell-before-buy ordering.
-
-    Statements often list a same-day sell before the covering buy.  Weighted
-    average remains valid for those day trades; only a negative end-of-day
-    position requires the FIFO/short engine.
-    """
-    days: Dict[str, List[Decimal]] = defaultdict(lambda: [D("0"), D("0")])
-    for r in records:
-        day = r["date"]
-        if r["type"] in ("期初结转", "买入", "行权买入"):
-            days[day][0] += abs(C.dec(r.get("quantity")))
-        elif r["type"] in ("卖出", "行权卖出"):
-            days[day][1] += abs(C.dec(r.get("quantity")))
-        elif r["type"] == "送股":
-            days[day][0] += abs(C.dec(r.get("quantity")))
-    position = D("0")
-    for day in sorted(days):
-        position += days[day][0] - days[day][1]
-        if position < -EPS:
-            return True
-    return position < -EPS
-
-
 def market_tax(
     currency: str,
     rate: float,
@@ -435,7 +364,7 @@ def market_tax(
 def compute(
     records: List[Dict[str, Any]],
     year: str,
-    method: str = "weighted",
+    method: str = "fifo",
     rates: Optional[Dict[str, float]] = None,
     include_buy_fees: bool = True,
     include_funds: bool = False,
@@ -443,7 +372,9 @@ def compute(
     carry_in: Optional[Dict[str, float]] = None,
     floor_negative: bool = True,
 ) -> Dict[str, Any]:
-    """Compute instrument results, market tax chain and validation checks."""
+    """Compute instrument results (FIFO), market tax chain and validation checks."""
+    if method != "fifo":
+        raise ValueError("only FIFO is supported (method='fifo'); the annual weighted-average method was removed")
     rates = {k: float(v) for k, v in (rates or {}).items()}
     carry_in = carry_in or {}
     records = C.filter_year(records, year)
@@ -457,14 +388,7 @@ def compute(
 
     instruments: List[InstrumentResult] = []
     for key, group in groups.items():
-        if _detect_short_activity(group) and method != "fifo":
-            result = compute_fifo_instrument(group, include_buy_fees)
-            result.notes.append("检测到卖空/平仓活动，该标的自动改用 FIFO")
-        elif method == "fifo":
-            result = compute_fifo_instrument(group, include_buy_fees)
-        else:
-            result = compute_weighted_instrument(group, include_buy_fees)
-        instruments.append(result)
+        instruments.append(compute_fifo_instrument(group, include_buy_fees))
 
     # Cash items are market-level (not instrument-level), but attribute
     # dividends/tax to matching stock instruments for the detail sheet.
@@ -654,7 +578,7 @@ def compute(
 
     result = {
         "year": year,
-        "method": method,
+        "method": "fifo",
         "settings": {
             "include_buy_fees": include_buy_fees,
             "include_funds": include_funds,
@@ -695,7 +619,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                         help="one or more canonical transactions JSON files")
     parser.add_argument("--openings", help="optional opening carry-over JSON")
     parser.add_argument("--year", required=True)
-    parser.add_argument("--method", choices=["weighted", "fifo"], default="weighted")
+    parser.add_argument("--method", choices=["fifo"], default="fifo",
+                        help="cost method: only fifo (official); the weighted-average method was removed")
     parser.add_argument("--rates", default="USD=7.0288,HKD=0.90322",
                         help="year-end PBOC mid rates, e.g. USD=7.0288,HKD=0.90322")
     parser.add_argument("--tax-rate", type=float, default=0.20)

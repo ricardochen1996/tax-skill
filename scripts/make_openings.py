@@ -5,8 +5,8 @@ Usage:
   python3 make_openings.py --result out/summary_2024.json --out out/openings_2025.json
 
 For FIFO results each remaining lot becomes its own 期初结转 record, preserving
-the lot order.  For weighted-average results the engine writes one aggregate
-lot per instrument.
+the lot order.  (If a result carries no lots, one aggregate lot per instrument is
+written as a fallback.)
 """
 from __future__ import annotations
 
