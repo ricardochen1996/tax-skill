@@ -427,7 +427,7 @@ def write_tax(ws, summary: Dict[str, Any]) -> None:
     assumptions = [
         ("成本核算", "逐笔先进先出（FIFO）"),
         ("买入手续费", "计入成本" if settings.get("include_buy_fees") else "未计入成本（legacy 口径）"),
-        ("货币基金/余额通", "已排除" if not settings.get("include_funds") else "已计入"),
+        ("基金/货币基金", "已计入（按基金份额买卖，财产转让所得）" if settings.get("include_funds") else "已排除（--exclude-funds）"),
         ("期权", "按独立标的核算，不与正股成本混算"),
         ("负利息/负股息", "分项 floor 至 0，不跨项目抵减" if settings.get("floor_negative")
          else "允许负项冲减（legacy 口径，税务口径存疑）"),

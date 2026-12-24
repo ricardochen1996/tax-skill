@@ -95,7 +95,7 @@ python3 scripts/parse_longbridge.py --pdf-dir work/2025/长桥 \
   --out work/transactions_长桥_2025.json
 ```
 
-解析器识别：股票/ETF 买卖、期权买卖与行权/到期、基金/余额通（默认排除）、现金分红、预扣税、退税、融资/融券利息、ADR 费、IPO 中签。
+解析器识别：股票/ETF 买卖、期权买卖与行权/到期、基金/货币基金（计入，按财产转让所得）、现金分红、预扣税、退税、融资/融券利息、ADR 费、IPO 中签。
 `pdftotext -layout` 和 `pypdf` 两种抽取结果都可以解析；解析器会自动拼接被拆到多行的名称和数字。
 若输出里出现“未能识别证券代码”，把名称补进 ticker map 后重跑。
 
@@ -115,7 +115,7 @@ python3 scripts/parse_futu.py --workbook work/2025_年度账单.xlsx --year 2025
 
 - 同一标的、同一方向、同一天的多笔交易保留 `source_id`（订单号/成交时间），不要误删。
 - 期初结转单独放在 `openings_YYYY.json`，不要和本年交易混在一起重复计算。
-- 货币基金/余额通默认排除；如要计入，明确记录这一口径变化。
+- 基金/货币基金默认计入（`category=基金`，按“基金份额赎回差价 → 财产转让所得”与股票同池）；确需排除时加 `--exclude-funds` 并在底稿记录。
 
 ### Step 5 — 计算
 
@@ -181,7 +181,7 @@ python3 scripts/plan.py --summary work/2026/summary_fifo_2026.json --positions w
 ```
 
 - 富途 CLI：`deal history` ≤ ~90 天/次、`page-size` ≤ 50、`cash-logs` ≤ ~1 年/次（HTTP 439 限流，脚本已重试）；长桥 JSON 月结单从 2024-08 起，更早月份用 `executions` + 现金流费用重建。
-- 期权行权/到期、IPO 中签、Stock Card Reward、卖空、货币基金（默认排除）的映射规则见 `references/data-schema.md` §9。
+- 期权行权/到期、IPO 中签、Stock Card Reward、卖空、货币基金（默认计入，按财产转让所得）的映射规则见 `references/data-schema.md` §9。
 - `parse_cli.py` 的 `openings_<year>.json` 是“上一年 12 月结单汇总成本”版本；逐 lot FIFO 请用上一年的 `make_openings.py` 结果覆盖。
 - 可拿 `YYYY_年度账单_*.xlsx`（富途）与快照交叉核对；年度账单的成交时间是香港时间，`parse_cli.py` 用美东交易日（盘后成交日期可能差一天，不影响年度合计）。
 
@@ -246,6 +246,7 @@ python3 scripts/plan.py \
 - **超限额抵免**：只有“实际已缴税额超过抵免限额”的部分可以结转 5 年，不是亏损结转。
 - **退税**：`Reversal ... Withholding TAX` 冲减当年已缴境外税，不能当成“多缴的税”再加一遍。
 - **期权**：行权买入的股票成本是行权价；权利金在期权标的上单独确认损益，不要混入正股成本。
+- **基金/货币基金**：赎回/转让基金份额的差价按财产转让所得 20%（持有期分配按利息股息红利）；境内公募基金/香港互认基金的暂免不适用于境外券商直接持有的基金。默认计入，`--exclude-funds` 可排除。
 
 ## 数据约定
 

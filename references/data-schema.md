@@ -151,7 +151,7 @@
   "method": "fifo",
   "settings": {
     "include_buy_fees": true,
-    "include_funds": false,
+    "include_funds": true,
     "tax_rate": 0.2,
     "floor_negative": true,
     "carry_in": {"美国": 0}
@@ -249,7 +249,7 @@
 | `--legacy-netting` | 允许负利息冲减（旧模板口径） |
 | `--carry-in 美国=..,香港=..` | 上年超限额结转 |
 | `--tax-rate` | 默认 0.20 |
-| `--include-funds` | 计入货币基金交易 |
+| `--exclude-funds` | 排除基金/货币基金交易（默认计入，按财产转让所得） |
 | `--out` | 输出摘要 JSON |
 
 ### build_workbook.py
@@ -312,7 +312,7 @@ data/<YYYY-MM-DD>/
 | 长桥 `executions.json`（无对账单行的订单） | 按 order_id 聚合成交，`gross = round(Σ qty×price×mult, 2)`；费用取现金流 `Stock Trade Fee` / `Stock Sell Commission` / `Option Purchase Fee` / `Option Sell Fee` 行，按“费用在下一美股交易日盘前过账、归属上一美股交易日”的规律分摊到同日订单（覆盖 2024-04..07 只有加密 PDF 的月份） |
 | 长桥 `equity_holding_changes.csv` | `OptionExercise` → 找到正股腿（标的相同、数量 = 100×合约数、价格 = 行权价、日期在到期日 −2..+5 天内）改记为 `行权买入/行权卖出`；期权在到期日（合约代码 YYMMDD）按 0 价值平仓（多头→`卖出`，空头→`买入`）。`IPO Allotted` → 按中签对价记 `买入`，费用 = 中签扣款 + 申请费 − 对价。`Stock Card Reward` → 零成本 `买入`（gross=0） |
 | 长桥 `cash_flow.json` | `Cash Dividend` → `股息`；`Withholding Tax/Dividend Fee`（`CO Other FEE`）→ `股息 tax<0`；`Credit Corporate Action Funds ... Reversal ... Withholding` → 退税 `tax>0`；`ADR Fee` / `Debit Interest` / `Short Selling Interest` / `IPO Financing Interest` → `利息`（按币种归美国/香港）；`Promotion Adjustment Credit`、Scrip/Handling Fee 忽略 |
-| 长桥 `fund_trades.csv` | 货币基金申购/赎回 → `category=基金` 的 `买入/卖出`（`compute.py` 默认排除，`--include-funds` 计入） |
+| 长桥 `fund_trades.csv` | 基金/货币基金申购/赎回 → `category=基金` 的 `买入/卖出`（`compute.py` 默认计入，按基金份额赎回差价并入财产转让所得；`--exclude-funds` 排除） |
 | 期初结转 | 上一年 12 月 `equity_holdings.csv` 的 `ST` 持仓 × `cost_price`，并加回当月买入费用（仅当该持仓全部为当月买入）；逐 lot FIFO 请用 `make_openings.py` 从上一年的 summary 生成 |
 
 注意事项：
@@ -320,5 +320,5 @@ data/<YYYY-MM-DD>/
 - 富途 `deal history` 单次窗口 ≤ ~90 天（HTTP 400）、`page-size` ≤ 50；`cash-logs` 单次 ≤ ~1 年（HTTP 439，限流）——`pull_futu.py` 已分段并退避重试。
 - 长桥 JSON 月结单从 2024-08 起；2024-04..07 只有加密 PDF（密码规则：手机号后 4 位 + 开户证件号后 4 位），`parse_cli.py` 用 executions + 现金流重建。
 - 富途年度账单的“成交时间”是香港时间；`parse_cli.py` 用美东交易日（`America/New_York`），盘后成交的日期标签可能差一天，不影响年度合计。
-- 长桥货币基金在基金账户，不在 `assets`/`portfolio`/`positions` 中；`longbridge fund position UT/FD/<ISIN>` 可查。
+- 长桥货币基金在基金账户，不在 `assets`/`portfolio`/`positions` 中；`longbridge fund position UT/FD/<ISIN>` 可查。基金交易默认计入（`category=基金`，财产转让所得口径）。
 - `build_positions.py` 用 summary 的 `ending_cost/ending_qty` 作为 `cost_basis`（与所选核算方法一致；`--method fifo` 时附 `lots`），现价取快照 `quotes.json`（长桥）与 `positions.json`（富途）。

@@ -146,7 +146,7 @@ CLI 模式要点（细节见 `references/data-schema.md` §9）：
 - **富途 CLI 限制**：`deal history` 单次时间窗 ≤ ~90 天（HTTP 400）、`page-size` ≤ 50、`cash-logs` 单次 ≤ ~1 年（HTTP 439，且会限流）→ `pull_futu.py` 已按 85 天 / 360 天分段并退避重试。
 - **长桥 JSON 月结单从 2024-08 起才有**；更早月份 `statement export` 只能导出加密 PDF。`parse_cli.py` 对这些月份改用 `executions.json` + 现金流费用行（按“次日盘前过账、归属上一美股交易日”的规律）重建，并与 12 月结单持仓核对。
 - **期权行权/到期**：正股腿按行权价记为 `行权买入/行权卖出`，期权按 0 价值在到期日（合约代码 YYMMDD）平仓；**IPO 中签**按对价+申请费入成本；**Stock Card Reward** 按 0 成本买入；**卖空**由 FIFO 引擎处理。
-- **货币基金/余额通**在长桥的基金账户里，不在 `assets`/`portfolio`/`positions` 中（`longbridge fund position UT/FD/<ISIN>` 可查）；`parse_cli.py` 把它们记为 `基金` 类别，`compute.py` 默认排除（`--include-funds` 可计入）。
+- **货币基金/余额通**在长桥的基金账户里，不在 `assets`/`portfolio`/`positions` 中（`longbridge fund position UT/FD/<ISIN>` 可查）；`parse_cli.py` 把它们记为 `基金` 类别，`compute.py` 默认计入并按“基金份额赎回差价 → 财产转让所得”并入所在市场（`--exclude-funds` 可排除）。
 - 富途年度账单的“成交时间”是香港时间，`parse_cli.py` 用美东交易日（盘后成交的日期标签可能差一天，不影响年度合计）；对账时可与 `YYYY_年度账单_*.xlsx` 交叉核对。
 - `parse_cli.py` 生成的 `openings_<year>.json` 取自上一年 12 月结单的汇总成本；要做逐 lot 的 FIFO 结转链，请用上一步的 `make_openings.py` 覆盖它。
 
@@ -158,6 +158,7 @@ CLI 模式要点（细节见 `references/data-schema.md` §9）：
 - 财产转让亏损只备查，不抵减其他所得、不结转。
 - 超限额境外税额可结转 5 年（`--carry-in`）。
 - **成本核算只用逐笔 FIFO**（官方认可口径）；年度加权平均口径已从本 skill 移除。
+- 基金/货币基金默认计入：赎回差价按“财产转让所得”20% 与股票同池（持有期分配按利息股息红利）；境内公募基金/香港互认基金的暂免不适用于境外券商直接持有的基金。`--exclude-funds` 可排除。
 - 默认买入手续费计入成本；期权与正股分开核算。
 - 汇率使用年末中国人民银行中间价。
 - 年末筹划：亏损只抵同市场同项目当年收益、不结转；超额境外税额可吸收新增收益；买入本身不产生当年税额。

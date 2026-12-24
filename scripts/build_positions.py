@@ -6,6 +6,9 @@ basis; the summary's ending lots are attached when present).
 Prices come from the CLI snapshot: Longbridge quotes.json (last) and Futu positions.json
 (nominal_price).  The output matches assets/positions.example.json.
 
+Only 证券 instruments are emitted: 基金/货币基金 trades are part of the summary's 财产转让
+所得 but are cash-management units, not something the planner buys/sells.
+
 Usage:
   python3 scripts/build_positions.py --summary work/2026/summary_fifo_2026.json \
       --snapshot data/2026-12-22 --out work/2026/positions_2026-12-22.json

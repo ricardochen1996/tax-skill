@@ -367,7 +367,7 @@ def compute(
     method: str = "fifo",
     rates: Optional[Dict[str, float]] = None,
     include_buy_fees: bool = True,
-    include_funds: bool = False,
+    include_funds: bool = True,
     tax_rate: float = 0.20,
     carry_in: Optional[Dict[str, float]] = None,
     floor_negative: bool = True,
@@ -574,7 +574,7 @@ def compute(
         )
     fund_records = [r for r in records if _is_fund(r)]
     if fund_records and not include_funds:
-        warnings.append(f"已排除 {len(fund_records)} 条货币基金/余额通交易（现金管理，不作为证券买卖）")
+        warnings.append(f"已排除 {len(fund_records)} 条基金/货币基金交易（--exclude-funds）")
 
     result = {
         "year": year,
@@ -626,7 +626,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--tax-rate", type=float, default=0.20)
     parser.add_argument("--exclude-buy-fees", action="store_true",
                         help="match the legacy template: do not capitalise buy fees")
-    parser.add_argument("--include-funds", action="store_true")
+    parser.add_argument("--exclude-funds", action="store_true",
+                        help="exclude 基金/货币基金 trades (default: included and taxed as 财产转让所得)")
+    parser.add_argument("--include-funds", action="store_true", help=argparse.SUPPRESS)  # deprecated: funds are included by default
     parser.add_argument("--legacy-netting", action="store_true",
                         help="allow negative interest to reduce tax (old template behaviour)")
     parser.add_argument("--carry-in", default="", help="prior-year excess credit, e.g. 美国=123.45,香港=0")
@@ -652,7 +654,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         method=args.method,
         rates=_parse_rates(args.rates),
         include_buy_fees=not args.exclude_buy_fees,
-        include_funds=args.include_funds,
+        include_funds=not args.exclude_funds,
         tax_rate=args.tax_rate,
         carry_in=carry_in,
         floor_negative=not args.legacy_netting,

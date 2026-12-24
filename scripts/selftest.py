@@ -74,6 +74,26 @@ def test_engine():
         raise AssertionError("weighted-average method should have been removed")
 
 
+def test_funds_included_by_default():
+    """货币基金/基金份额默认计入，按基金份额买卖归入财产转让所得；--exclude-funds 可排除。"""
+    records = [
+        _txn(date="2025-01-03", type="买入", category="基金", code="HK0000584737",
+             name="某货币基金", quantity=100, price=1.0, gross=-100),
+        _txn(date="2025-06-03", type="卖出", category="基金", code="HK0000584737",
+             name="某货币基金", quantity=-100, price=1.1, gross=110),
+    ]
+    s = compute_mod.compute(records, "2025", method="fifo", rates={"USD": 7.0, "HKD": 0.91},
+                            include_buy_fees=True)
+    us = s["markets"]["美国"]
+    assert s["settings"]["include_funds"] is True
+    assert abs(us["realized_pnl"] - 10.0) < 0.01, us["realized_pnl"]
+    assert abs(us["property_tax"] - 14.0) < 0.01, us["property_tax"]  # 10 * 7 * 20%
+    s2 = compute_mod.compute(records, "2025", method="fifo", rates={"USD": 7.0, "HKD": 0.91},
+                             include_buy_fees=True, include_funds=False)
+    assert abs(s2["markets"]["美国"]["realized_pnl"]) < 0.01
+    assert any("已排除" in w for w in s2["warnings"])
+
+
 def test_parser():
     text = """2025.01.02 2025.01.03 OS1 买入 苹果 10.00 100.00 1,000.00 -1,001.00
 下单时间 成交时间 数量 平均价格
@@ -228,6 +248,7 @@ def test_plan_fifo_and_short():
 
 if __name__ == "__main__":
     test_engine()
+    test_funds_included_by_default()
     test_parser()
     test_category_inference()
     test_plan_tax_chain()

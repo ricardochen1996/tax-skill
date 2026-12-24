@@ -117,7 +117,7 @@ fee = -(total_cost - 总对价)
 新增 `scripts/pull_futu.py`、`scripts/pull_longbridge.py`、`scripts/parse_cli.py`、`scripts/build_positions.py`：
 用富途/长桥官方 CLI 的 JSON/CSV 快照直接生成标准交易 JSON 与期初结转（口径与 PDF/xlsx 解析器一致），
 覆盖期权行权/到期（0 价值平仓 + 正股腿记行权买入/卖出）、IPO 中签、Stock Card Reward（零成本买入）、卖空、
-货币基金（`基金` 类别，默认排除）、以及无 CSV 月结单月份（2024-04..07 仅加密 PDF）用 executions + 现金流费用
+货币基金（`基金` 类别，当时默认排除；第 15 条起改为默认计入）、以及无 CSV 月结单月份（2024-04..07 仅加密 PDF）用 executions + 现金流费用
 按美股交易日重建。文档见 README「CLI 直连流程」、SKILL.md、`references/data-schema.md` §9。
 
 
@@ -130,3 +130,11 @@ fee = -(total_cost - 总对价)
 - `build_workbook.py`：移除 `--compare-summary` 与“方法对比”表，固定输出 4 张表；成本核算口径写“逐笔先进先出（FIFO）”。
 - `references/original-spec.md` 已删除（其内容是旧的年度加权平均方法说明）。
 - `selftest.py` 改为只测 FIFO，并断言 `method="weighted"` 抛出 `ValueError`。
+
+
+## 15. 货币基金/基金份额默认计入（财产转让所得口径）
+
+- `compute.py`：`include_funds` 默认改为 `True`；新增 `--exclude-funds`（`--include-funds` 保留为兼容空开关）。`category=基金` 的申购/赎回按“基金份额赎回差价 → 财产转让所得”并入所在市场，与股票同池、FIFO 核算份额成本、可与同市场当年财产转让盈亏相抵。
+- `run.py` 默认计入（`--exclude-funds` 排除）；`build_workbook.py` 的“口径与假设”写明“已计入（按基金份额买卖，财产转让所得）”。
+- `references/tax-rules.md`：把“货币基金收益”从“利息、股息、红利所得”行移到“财产转让所得”行（赎回/转让基金份额的差价），并补充：基金分配/分红仍按利息股息红利；境内公募基金（财税〔2002〕128 号）与香港互认基金（2023 年第 23 号公告）的暂免不适用于境外券商直接持有的基金。依据：2020 年第 3 号公告第一条第（七）项；观韬《CRS 2.0 下中国税务居民境外金融投资纳税合规要点》2026-09-17。
+- `selftest.py`：新增基金默认计入 / `include_funds=False` 排除的断言。

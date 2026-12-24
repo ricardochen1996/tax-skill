@@ -32,7 +32,8 @@ Mapping rules (see references/data-schema.md §9):
     become 买入 at the allotment price with fees capitalised.
   * "Stock Card Reward" shares are zero-cost 买入 (gross 0).
   * Dividends / withholding / refunds / interest / ADR fees come from the cash-flow logs;
-    money-market funds are category 基金 (excluded by compute.py unless --include-funds).
+    money-market funds are category 基金 and are included by compute.py as 财产转让所得
+    (基金份额赎回差价); pass --exclude-funds to drop them.
   * Opening lots for year N come from year N-1's December statement. For a chained FIFO
     run (N-1 FIFO -> make_openings.py -> openings_N.json) use make_openings.py output instead,
     see README "CLI workflow".
@@ -534,7 +535,7 @@ def lb_records(snap: Path, year: int):
         # Promotion credits (coupons), Scrip/Handling fees are intentionally not mapped,
         # matching the skill's Longbridge parser.
 
-    # --- money-market funds (category 基金; excluded by compute.py unless --include-funds) ---
+    # --- money-market funds (category 基金; included by compute.py as 财产转让所得; --exclude-funds to drop) ---
     fund_rows = []
     for m in sorted(p.name for p in (ldir / "statements" / "monthly").glob("*") if p.is_dir()):
         if not m.startswith(str(year)):
